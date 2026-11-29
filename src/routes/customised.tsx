@@ -4,6 +4,7 @@ import { useState } from "react";
 import { z } from "zod";
 import hero from "@/assets/hero-customised.jpg";
 import { SIZES } from "@/lib/catalog";
+import { CustomisedEditor } from "@/features/customised/Editor";
 
 export const Route = createFileRoute("/customised")({
   head: () => seoHead({ title: "Customised Clothing | HMLND", description: "Explore customised HMLND clothing and plan your apparel design, sizes and quantities with our custom enquiry prototype.", path: "/customised", image: hero, imageAlt: "HMLND custom clothing atelier" }),
@@ -20,6 +21,7 @@ const schema = z.object({
 });
 
 function CustomisedPage() {
+  const [journey, setJourney] = useState<"landing" | "design" | "create">("landing");
   const [sizes, setSizes] = useState<string[]>([]);
   const [files, setFiles] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -40,6 +42,8 @@ function CustomisedPage() {
 
   return (
     <>
+      {journey === "design" && <CustomisedEditor onExit={() => setJourney("landing")} />}
+      {journey === "landing" && <>
       <section className="relative h-[60svh] overflow-hidden">
         <img src={hero} alt="Tailor's hands finishing a black garment" className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 hero-overlay" />
@@ -48,6 +52,13 @@ function CustomisedPage() {
           <h1 className="display mt-3 text-6xl md:text-8xl">Customised</h1>
         </div>
       </section>
+      <section className="custom-journeys" aria-label="Choose your customisation journey">
+        <article><p className="eyebrow">01 / Your vision</p><h2 className="display">Design it yourself.</h2><p>Shape the details, explore each panel and save your idea as it takes form.</p><button className="btn btn-solid" onClick={() => setJourney("design")}>Enter the design studio</button></article>
+        <article><p className="eyebrow">02 / Our atelier</p><h2 className="display">Create with us.</h2><p>Share the story behind your piece and our team will help bring it to life.</p><button className="btn btn-outline" onClick={() => setJourney("create")}>Build a creative brief</button></article>
+      </section>
+      </>}
+      {(journey === "create" || journey === "landing") && <div className={journey === "landing" ? "custom-create-preview" : ""}>
+      {journey === "landing" && <div className="custom-create-preview__intro"><p className="eyebrow">Create with us</p><h2 className="display">A considered brief.</h2></div>}
       <div className="mx-auto max-w-2xl px-5 py-20">
         <p className="text-sm text-muted-foreground">Tell us what you'd like made. Enquiries are a <strong>demo only</strong> until our backend is connected — nothing is sent.</p>
         {done ? (
@@ -76,6 +87,7 @@ function CustomisedPage() {
           </form>
         )}
       </div>
+      </div>}
     </>
   );
 }

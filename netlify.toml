@@ -4,3 +4,12 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Keep the API same-origin for browser cookies. Netlify signs each forwarded
+# request at runtime; configure the same secret on Render and Netlify.
+[[redirects]]
+  from = "/api/*"
+  to = "https://hmlnd-studio-api.onrender.com/api/:splat"
+  status = 200
+  force = true
+  signed = "STUDIO_PROXY_SECRET"

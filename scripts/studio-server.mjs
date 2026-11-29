@@ -1,6 +1,14 @@
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from "node:crypto";
+import {
+  createHmac,
+  randomBytes,
+  randomUUID,
+  scryptSync,
+  timingSafeEqual,
+  createHash,
+} from "node:crypto";
+import { isIP } from "node:net";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,14 +49,45 @@ const sessionTtlMs = Number(process.env.STUDIO_SESSION_TTL_MS) || 8 * 60 * 60_00
 const pinMaxAttempts = Math.max(3, Math.min(10, Number(process.env.STUDIO_PIN_MAX_ATTEMPTS) || 5));
 const pinLockMs = Math.max(200, Number(process.env.STUDIO_PIN_LOCK_MS) || 15 * 60_000);
 const pinPepper = process.env.STUDIO_PIN_PEPPER || "";
+const production = process.env.NODE_ENV === "production";
+const proxySecret = process.env.STUDIO_PROXY_SECRET || "";
+const proxySiteUrl = process.env.STUDIO_PROXY_SITE_URL || "";
+const allowedOrigins = new Set(
+  (process.env.STUDIO_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean),
+);
 const devOrigins = new Set(
   (process.env.STUDIO_DEV_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173")
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean),
 );
-if (process.env.NODE_ENV === "production" && pinPepper.length < 32) {
+if (production && pinPepper.length < 32) {
   throw new Error("Production PIN unlock requires STUDIO_PIN_PEPPER with at least 32 characters.");
+}
+if (production) {
+  let validProxySiteUrl = false;
+  try {
+    const parsedSiteUrl = new URL(proxySiteUrl);
+    validProxySiteUrl = parsedSiteUrl.protocol === "https:" && parsedSiteUrl.origin === proxySiteUrl;
+  } catch {
+    // Invalid or missing production URL is rejected below without exposing configuration.
+  }
+  const validAllowedOrigins = [...allowedOrigins].every((origin) => {
+    try {
+      const parsedOrigin = new URL(origin);
+      return parsedOrigin.protocol === "https:" && parsedOrigin.origin === origin;
+    } catch {
+      return false;
+    }
+  });
+  if (proxySecret.length < 32 || !validProxySiteUrl || !validAllowedOrigins || allowedOrigins.size === 0) {
+    throw new Error(
+      "Production Studio API requires STUDIO_PROXY_SECRET, STUDIO_PROXY_SITE_URL and STUDIO_ALLOWED_ORIGINS.",
+    );
+  }
 }
 const passwordHash = (password) => {
   const salt = randomBytes(16).toString("hex");
@@ -98,9 +137,7 @@ if (
     bootstrapEmail,
     passwordHash(bootstrapPassword),
   );
-  console.info(
-    `Created local Studio owner ${bootstrapEmail}. Remove bootstrap credentials from the environment now.`,
-  );
+  console.info("Created Studio owner from bootstrap credentials. Remove bootstrap credentials now.");
 }
 
 const defaultDocument = {
@@ -284,6 +321,38 @@ function send(response, status, value, headers = {}) {
   });
   response.end(JSON.stringify(value));
 }
+function validNetlifyProxySignature(value) {
+  if (!production) return true;
+  if (typeof value !== "string" || value.length > 4096) return false;
+  const parts = value.split(".");
+  if (parts.length !== 3) return false;
+  const [encodedHeader, encodedPayload, encodedSignature] = parts;
+  try {
+    const header = JSON.parse(Buffer.from(encodedHeader, "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
+    if (header.alg !== "HS256" || payload.iss !== "netlify") return false;
+    if (payload.site_url !== proxySiteUrl || payload.deploy_context !== "production") return false;
+    if (!Number.isInteger(payload.exp) || payload.exp <= Math.floor(now() / 1000)) return false;
+    const expected = createHmac("sha256", proxySecret)
+      .update(`${encodedHeader}.${encodedPayload}`)
+      .digest();
+    const received = Buffer.from(encodedSignature, "base64url");
+    return received.length === expected.length && timingSafeEqual(received, expected);
+  } catch {
+    return false;
+  }
+}
+function clientIp(request) {
+  if (production) {
+    // Only inspect a forwarded chain on a request authenticated as Netlify; use
+    // the rightmost valid hop so any caller-supplied prefix is not rate-limited.
+    const forwarded = request.headers["x-forwarded-for"];
+    const candidates = typeof forwarded === "string" ? forwarded.split(",").map((part) => part.trim()) : [];
+    const candidate = candidates.reverse().find((part) => isIP(part));
+    if (candidate) return candidate;
+  }
+  return request.socket.remoteAddress || "unknown";
+}
 const productJson = (row, publicOnly = false) => ({
   id: row.id,
   slug: row.slug,
@@ -434,9 +503,18 @@ let reauthAttempts = new Map();
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+    if (url.pathname === "/healthz" && request.method === "GET") {
+      db.prepare("SELECT 1").get();
+      return send(response, 200, { status: "ok" });
+    }
     if (!url.pathname.startsWith("/api/studio/") && !url.pathname.startsWith("/api/site/"))
       return send(response, 404, { error: "Not found" });
-    if (request.method !== "GET" && request.headers.origin) {
+    if (production && !validNetlifyProxySignature(request.headers["x-nf-sign"]))
+      return send(response, 403, { error: "Trusted API proxy required." });
+    if (production && request.method !== "GET") {
+      if (typeof request.headers.origin !== "string" || !allowedOrigins.has(request.headers.origin))
+        return send(response, 403, { error: "Cross-origin request denied" });
+    } else if (!production && request.method !== "GET" && request.headers.origin) {
       const requestOrigin = request.headers.origin;
       const sameHostOrigin =
         requestOrigin === `http://${request.headers.host}` ||
@@ -468,7 +546,7 @@ const server = createServer(async (request, response) => {
         .get(hash(decodeURIComponent(token)));
     const user = session && session.enabled && session.expires_at > now() ? session : null;
     if (url.pathname === "/api/site/orders" && request.method === "POST") {
-      const orderIp = request.socket.remoteAddress || "unknown";
+      const orderIp = clientIp(request);
       const orderWindow = orderCreationAttempts.get(orderIp) || { count: 0, since: now() };
       if (now() - orderWindow.since > 10 * 60_000) {
         orderWindow.count = 0;
@@ -1527,7 +1605,7 @@ const server = createServer(async (request, response) => {
         )
         .get(currentTrusted.user_id);
       if (!account?.enabled) return send(response, 401, { error: "Use your password to sign in." });
-      const attemptKey = `${request.socket.remoteAddress || "local"}:${currentTrusted.id}`;
+      const attemptKey = `${clientIp(request)}:${currentTrusted.id}`;
       const attempt = pinIpAttempts.get(attemptKey) || { count: 0, since: now() };
       if (now() - attempt.since > 15 * 60_000) {
         attempt.count = 0;
@@ -1599,7 +1677,7 @@ const server = createServer(async (request, response) => {
       );
     }
     if (url.pathname === "/api/studio/login" && request.method === "POST") {
-      const ip = request.socket.remoteAddress || "local";
+      const ip = clientIp(request);
       const attempt = loginAttempts.get(ip) || { count: 0, since: now() };
       if (now() - attempt.since > 15 * 60_000) {
         attempt.count = 0;
@@ -1681,7 +1759,7 @@ const server = createServer(async (request, response) => {
       });
     }
     if (url.pathname === "/api/studio/reauth" && request.method === "POST") {
-      const key = `${request.socket.remoteAddress || "local"}:${user.id}`;
+      const key = `${clientIp(request)}:${user.id}`;
       const attempt = reauthAttempts.get(key) || { count: 0, since: now() };
       if (now() - attempt.since > 15 * 60_000) {
         attempt.count = 0;
@@ -2085,7 +2163,20 @@ const server = createServer(async (request, response) => {
     });
   }
 });
-const port = Number(process.env.STUDIO_API_PORT || 4310);
-server.listen(port, "127.0.0.1", () =>
-  console.info(`HMLND Studio local API listening on http://127.0.0.1:${port}`),
+const port = Number(process.env.PORT || process.env.STUDIO_API_PORT || 4310);
+const host = production || process.env.RENDER ? "0.0.0.0" : "127.0.0.1";
+server.listen(port, host, () =>
+  console.info(
+    `HMLND Studio API listening on ${host === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1"}:${port}`,
+  ),
 );
+let shuttingDown = false;
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    server.close(() => db.close());
+    const shutdownTimeout = setTimeout(() => process.exit(1), 25_000);
+    shutdownTimeout.unref();
+  });
+}

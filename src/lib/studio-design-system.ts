@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-export type BrandFont = "Belleza" | "Roboto Condensed" | "Cormorant Garamond" | "Futura PT";
+export type BrandFont = "Futura PT";
 export type DesignSystem = {
   colors: { background: string; text: string; accent: string };
   typography: { headingFont: BrandFont; bodyFont: BrandFont; size: "small" | "standard" | "large" };
@@ -11,7 +11,7 @@ export type DesignSystem = {
 
 export const defaultDesignSystem: DesignSystem = {
   colors: { background: "#FFFFFF", text: "#000000", accent: "#E99801" },
-  typography: { headingFont: "Belleza", bodyFont: "Roboto Condensed", size: "standard" },
+  typography: { headingFont: "Futura PT", bodyFont: "Futura PT", size: "standard" },
   buttonStyle: "square",
   spacing: "compact",
   sectionDefaults: { heroOverlay: "standard" },
@@ -22,16 +22,18 @@ export function resolveDesignSystem(value?: Partial<DesignSystem> | null): Desig
     ...defaultDesignSystem,
     ...value,
     colors: { ...defaultDesignSystem.colors, ...value?.colors },
-    typography: { ...defaultDesignSystem.typography, ...value?.typography },
+    typography: {
+      ...defaultDesignSystem.typography,
+      ...value?.typography,
+      headingFont: "Futura PT",
+      bodyFont: "Futura PT",
+    },
     sectionDefaults: { ...defaultDesignSystem.sectionDefaults, ...value?.sectionDefaults },
   };
 }
 
 const fontStacks: Record<BrandFont, string> = {
-  Belleza: '"Belleza", "Optima", "Candara", sans-serif',
-  "Roboto Condensed": '"Roboto Condensed", "Arial Narrow", Arial, sans-serif',
-  "Cormorant Garamond": '"Cormorant Garamond", Georgia, serif',
-  "Futura PT": '"futura-pt", "Jost", "Futura", sans-serif',
+  "Futura PT": '"futura-pt", Futura, sans-serif',
 };
 
 export function designSystemStyle(value?: Partial<DesignSystem> | null): CSSProperties {

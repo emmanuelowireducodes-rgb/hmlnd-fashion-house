@@ -2,6 +2,14 @@
 
 Inspected 28 October 2026. Findings below come from public HTML, inline theme variables and CSS, rather than visual font identification. The reference can change over time.
 
+## Current approved typography (2 November 2026)
+
+HMLND now uses the Mainline hero's Futura PT family across site body text, headings, controls, studio UI and new Customised Studio text. The shared font tokens in `src/styles.css` all use `"futura-pt", Futura, sans-serif`; saved homepage design settings are normalized to Futura PT so older settings cannot restore a different typeface. The Adobe Fonts Web Project is loaded through `VITE_BRAND_FONT_KIT_URL` in `src/routes/__root.tsx`.
+
+That kit URL is not configured in this workspace. Until a client-authorized Adobe kit is provided, browsers use an installed system Futura when available and then their sans-serif fallback. Futura PT therefore cannot be guaranteed on every device until the licensed kit is configured. Jost is no longer included as a webfont fallback.
+
+The audit findings and temporary font-role notes below describe the earlier implementation and are retained as historical context; the approved Futura direction above supersedes those role recommendations.
+
 ## Verified reference fonts
 
 | Family declared by Fear of God | Font-face weight | Verified role |
@@ -36,7 +44,7 @@ The verified reference families differ from HMLND's geometric Futura PT. No clie
 
 - `--font-sans`: self-hosted **Roboto Condensed**, normal 300/400/500/600, as a temporary condensed sans alternative to Helvetica Neue LT Pro Condensed. It is an approximation, not the same font.
 - `--font-display`: self-hosted **Belleza**, normal 400, as a temporary humanist/flared alternative to Optima. It is an approximation, not the same font. Optima is also listed as a system fallback, without serving any proprietary bytes.
-- `--font-brand`: retains **Futura PT**, with the existing Jost fallback. Configure a client-owned Adobe Web Project through `BRAND_FONT_KIT_URL` in `src/routes/__root.tsx`. The logo remains the original supplied image, rendered by `Logo.tsx`; it does not depend on webfont availability.
+- `--font-brand`: previously used **Futura PT** with Jost fallback. The current approved site-wide direction is documented above. Configure a client-owned Adobe Web Project through `VITE_BRAND_FONT_KIT_URL` in `src/routes/__root.tsx`. The logo remains the original supplied image, rendered by `Logo.tsx`; it does not depend on webfont availability.
 - Fonts were obtained from Google's official CSS API and gstatic servers. SIL Open Font License notices are included in `public/fonts/Belleza-OFL.txt` and `public/fonts/RobotoCondensed-OFL.txt`. They may be embedded and redistributed under those notices.
 
 [Neue Helvetica licensing options](https://www.myfonts.com/collections/neue-helvetica-font-linotype) include webfonts. Confirm the required Condensed and Light Condensed editions and domain/traffic terms with the vendor. [Optima Nova](https://www.myfonts.com/products/pro-regular-optima-nova-lt-1078902) has webfont licensing options, but is a related edition rather than a verified identical copy of the reference's `OPTIMA` file. [Futura PT on Adobe Fonts](https://fonts.adobe.com/fonts/futura-pt) supports website publishing through a Web Project; desktop activation alone is not a self-hosting licence.

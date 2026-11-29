@@ -13,7 +13,7 @@ type Props = {
   onClose: () => void;
 };
 
-const fonts: BrandFont[] = ["Belleza", "Roboto Condensed", "Cormorant Garamond", "Futura PT"];
+const fonts: BrandFont[] = ["Futura PT"];
 
 export function DesignSystemPanel({ value, onChange, onClose }: Props) {
   const update = (change: (current: DesignSystem) => DesignSystem) => onChange(change(value));

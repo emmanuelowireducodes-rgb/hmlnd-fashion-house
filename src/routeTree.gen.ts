@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as AssetInspectionRouteImport } from './routes/asset-inspection'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as CustomisedRouteImport } from './routes/customised'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
@@ -36,6 +37,11 @@ const IndexRoute = IndexRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssetInspectionRoute = AssetInspectionRouteImport.update({
+  id: '/asset-inspection',
+  path: '/asset-inspection',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CartRoute = CartRouteImport.update({
@@ -122,6 +128,7 @@ const StudioProductsRoute = StudioProductsRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/asset-inspection': typeof AssetInspectionRoute
   '/cart': typeof CartRoute
   '/customised': typeof CustomisedRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/asset-inspection': typeof AssetInspectionRoute
   '/cart': typeof CartRoute
   '/customised': typeof CustomisedRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -163,6 +171,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/asset-inspection': typeof AssetInspectionRoute
   '/cart': typeof CartRoute
   '/customised': typeof CustomisedRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/asset-inspection'
     | '/cart'
     | '/customised'
     | '/robots.txt'
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/asset-inspection'
     | '/cart'
     | '/customised'
     | '/robots.txt'
@@ -225,6 +236,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/account'
+    | '/asset-inspection'
     | '/cart'
     | '/customised'
     | '/robots.txt'
@@ -246,6 +258,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  AssetInspectionRoute: typeof AssetInspectionRoute
   CartRoute: typeof CartRoute
   CustomisedRoute: typeof CustomisedRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
@@ -272,6 +285,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/asset-inspection': {
+      id: '/asset-inspection'
+      path: '/asset-inspection'
+      fullPath: '/asset-inspection'
+      preLoaderRoute: typeof AssetInspectionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cart': {
@@ -413,6 +433,7 @@ const StudioRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  AssetInspectionRoute: AssetInspectionRoute,
   CartRoute: CartRoute,
   CustomisedRoute: CustomisedRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
